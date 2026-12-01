@@ -98,30 +98,43 @@ The supported route is the official plugin catalog — this repo is listed in
 2. Open **Admin → Plugins** (`/app/admin/plugins`).
 3. Find **Arctic Jade Theme** in the catalog and press **Install**.
 
-The CLI equivalent, run from the `phlix-server` install directory, passes the
-repository URL and the server supplies the catalog pin itself:
+**CLI** — from the `phlix-server` install directory, pass the **repository
+URL**, not the plugin name (the URL is what gets rewritten to the pinned
+`archive/<tag>.tar.gz`; the server supplies the catalog pin itself):
 
 ```bash
 php bin/phlix plugin:install https://github.com/detain/phlix-plugin-arctic-jade-theme
 ```
 
-> ⚠ **Redirect-gate caveat, verified 2026-10-29 against a current server:**
-> the installer's SSRF gate refuses any response chain containing a `3xx`, and
-> GitHub answers every `github.com/…/archive/…` tarball request with a `302`
-> to `codeload.github.com`. Until a server-side codeload hop ships, the
-> catalog click and the repo-URL form above both fail with
-> `HTTP redirects are not allowed`. What works today is a local archive over
-> `file://`, which is exempt because the bytes are already operator-local:
->
-> ```bash
-> # from one directory above your checkout of this repo:
-> tar czf /tmp/phlix-plugin-arctic-jade-theme.tar.gz \
->     --exclude='*/vendor' --exclude='*/.git' phlix-plugin-arctic-jade-theme
-> php bin/phlix plugin:install file:///tmp/phlix-plugin-arctic-jade-theme.tar.gz
-> ```
->
-> (Or paste `file:///tmp/phlix-plugin-arctic-jade-theme.tar.gz` into the
-> admin **Install from URL** panel.)
+Both the catalog click and the repo-URL form above work against any server
+build that contains the vetted codeload hop (phlix-server commit `45922861`,
+landed 2026-11-05): GitHub answers every `github.com/…/archive/<tag>.tar.gz`
+request with a `302` hop to `codeload.github.com`, and the installer now
+follows exactly one such hop when its `Location` is the canonical codeload
+URL for the same owner and repo — no port, userinfo, query, or fragment. The
+hop is a second, terminal leg under every unchanged gate, so the
+`artifactSha256` pin is still verified against the bytes that arrive.
+
+> **Dated history, verified 2026-10-29 against the then-current server:**
+> before the codeload hop shipped, the installer's SSRF gate refused any
+> response chain containing a `3xx`, so every GitHub-sourced install failed
+> with `HTTP redirects are not allowed`. Server builds older than 2026-11-05
+> still behave this way; the note is kept as history for older reports.
+
+For an offline install — or while iterating on a local fork with no catalog
+entry yet — a local archive over `file://` stays valid on every server
+version: it is exempt from the redirect gate, and from the pin requirement,
+because the bytes are already operator-local:
+
+```bash
+# from one directory above your checkout of this repo:
+tar czf /tmp/phlix-plugin-arctic-jade-theme.tar.gz \
+    --exclude='*/vendor' --exclude='*/.git' phlix-plugin-arctic-jade-theme
+php bin/phlix plugin:install file:///tmp/phlix-plugin-arctic-jade-theme.tar.gz
+```
+
+(Or paste `file:///tmp/phlix-plugin-arctic-jade-theme.tar.gz` into the
+admin **Install from URL** panel.)
 
 Installing is only half the job — see **After installing** below.
 
