@@ -228,6 +228,28 @@ final class ArcticJadePluginTest extends TestCase
             $probes[] = $accepted;
         }
 
+        // Grammar-boundary probes (r1): the fixed accepted/rejected sets above
+        // only convict drift that flips a value they ALREADY contain, so the
+        // corpus is anchored on the grammar boundaries themselves. The two
+        // length probes derive from the mirror's OWN cap constant, which puts
+        // a convicting value through the comparison under cap drift in EITHER
+        // direction by construction (widened: the MAX_VALUE_LENGTH repeat is
+        // too long for the host; narrowed: it becomes the host's boundary the
+        // mirror now refuses). The rest sit just outside each accepted window
+        // (1- and 2-argument colour functions, 2/5/7-digit hex), catching a
+        // loosened argument quantifier or a widened hex alternative.
+        foreach ([
+            str_repeat('0', self::MAX_VALUE_LENGTH),
+            str_repeat('0', self::MAX_VALUE_LENGTH - 1),
+            'rgb(1,2)',
+            'rgb(1)',
+            '#ff',
+            '#fffff',
+            '#fffffff',
+        ] as $boundaryProbe) {
+            $probes[] = $boundaryProbe;
+        }
+
         foreach ($probes as $probe) {
             $hostVerdict = $isSafeValue($probe);
             $this->assertSame(
