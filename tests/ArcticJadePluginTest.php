@@ -336,7 +336,7 @@ final class ArcticJadePluginTest extends TestCase
     #[Test]
     public function testOnEnableDoesNotThrow(): void
     {
-        $container = $this->createMock(\Psr\Container\ContainerInterface::class);
+        $container = $this->createStub(\Psr\Container\ContainerInterface::class);
 
         // The contract is the absence of a throw: reaching the next line
         // IS the assertion. addToAssertionCount keeps PHPUnit's risky-test
