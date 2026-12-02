@@ -8,84 +8,17 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Phlix\ArcticJade\ArcticJadePlugin;
+use Phlix\Theming\ThemeTokenAllowlist;
 
 #[CoversClass(ArcticJadePlugin::class)]
 final class ArcticJadePluginTest extends TestCase
 {
     /**
-     * The 53 token names the host's fail-closed allowlist accepts.
-     *
-     * Local copy of `Phlix\Theming\ThemeTokenAllowlist::all()`
-     * (phlix-server, src/Theming/ThemeTokenAllowlist.php), itself transcribed
-     * from the theme blocks of `@phlix/tokens/src/css/colors.css`. Transcribed
-     * at the 2026-10-30 server tip; `ThemeSourceRegistry::register()` matches
-     * keys against this exact, case-sensitive set with `in_array(..., true)`,
-     * so any name outside it hard-fails the whole theme enable.
-     *
-     * @var list<string>
+     * The token names under test are NEVER re-typed here (phlix-themes-023:
+     * a hand transcription that matches the host today is drift-prone by
+     * construction). `self::tokenAllowlist()` below loads them from the
+     * authority itself through the S-themes-13 dev-stub ladder.
      */
-    private const HOST_TOKEN_ALLOWLIST = [
-        // ACCENT
-        '--accent',
-        '--accent-hover',
-        '--accent-active',
-        '--accent-soft',
-        '--accent-ring',
-        '--accent-text',
-        // SURFACE
-        '--bg',
-        '--surface',
-        '--surface-2',
-        '--surface-3',
-        '--surface-glass',
-        '--surface-glass-strong',
-        // TEXT
-        '--text',
-        '--text-muted',
-        '--text-subtle',
-        '--text-faint',
-        '--text-on-accent',
-        // BORDER
-        '--border',
-        '--border-subtle',
-        '--border-strong',
-        // STATUS
-        '--error',
-        '--error-bg',
-        '--success',
-        '--success-bg',
-        '--warning',
-        '--warning-bg',
-        '--info',
-        '--info-bg',
-        // ATMOSPHERE
-        '--grain-opacity',
-        '--vignette',
-        '--ambient',
-        // LEGACY_ALIAS (22)
-        '--color-bg',
-        '--color-surface',
-        '--color-surface-hover',
-        '--color-surface-elevated',
-        '--color-surface-active',
-        '--color-text',
-        '--color-text-secondary',
-        '--color-text-muted',
-        '--color-text-subtle',
-        '--color-primary',
-        '--color-primary-hover',
-        '--color-primary-active',
-        '--color-border',
-        '--color-border-subtle',
-        '--color-error',
-        '--color-error-bg',
-        '--color-success',
-        '--color-success-bg',
-        '--color-warning',
-        '--color-warning-bg',
-        '--color-info',
-        '--color-info-bg',
-    ];
 
     /** Longest accepted token value — the server's MAX_VALUE_LENGTH. */
     private const MAX_VALUE_LENGTH = 128;
@@ -99,6 +32,12 @@ final class ArcticJadePluginTest extends TestCase
 
     /** A bare number (`0`, `0.05`, `.5`, `-0.2`) — the server's NUMBER_PATTERN. */
     private const NUMBER_PATTERN = '/^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)\z/';
+
+    /** @var list<string>|null Memoised host-authoritative allowlist names. */
+    private static ?array $tokenAllowlist = null;
+
+    /** Which door the load came through, for the provenance pin. */
+    private static string $tokenAllowlistProvenance = '';
 
     private ArcticJadePlugin $plugin;
 
@@ -149,16 +88,51 @@ final class ArcticJadePluginTest extends TestCase
     public function testEveryTokenNameIsOnTheHostAllowlist(): void
     {
         $tokens = $this->tokensOfShippedTheme();
+        $allowlist = self::tokenAllowlist();
 
         foreach ($tokens as $token => $value) {
             $this->assertContains(
                 (string) $token,
-                self::HOST_TOKEN_ALLOWLIST,
+                $allowlist,
                 sprintf(
-                    'Token "%s" is not one of the 53 names the host accepts; '
-                    . 'ThemeSourceRegistry::register() would fail the whole enable.',
-                    (string) $token
+                    'Token "%s" is not on the host allowlist (loaded via: %s); '
+                    . 'ThemeSourceRegistry::register() matches keys against the exact, '
+                    . 'case-sensitive set with in_array(..., true), so this name would '
+                    . 'hard-fail the whole theme enable.',
+                    (string) $token,
+                    self::$tokenAllowlistProvenance
                 )
+            );
+        }
+    }
+
+    #[Test]
+    public function testTheAllowlistIsHostDerivedWithProvenance(): void
+    {
+        // The transcription cure is only real if the load is honest: the
+        // names must come from a named authority door, and what comes out
+        // the other side must still look like the host's custom-property
+        // vocabulary. (Membership itself is pinned per-token above; the
+        // stub-vs-host byte law is pinned inside the load, next door.)
+        $allowlist = self::tokenAllowlist();
+
+        $this->assertNotEmpty(
+            self::$tokenAllowlistProvenance,
+            'The allowlist load must record which authority it used'
+        );
+        $this->assertContains(
+            '--accent',
+            $allowlist,
+            'Sanity anchor: every host-era allowlist carries --accent; its '
+            . 'absence means the resolution loaded the wrong thing entirely.'
+        );
+
+        foreach ($allowlist as $name) {
+            $this->assertStringStartsWith(
+                '--',
+                $name,
+                'Host token names are CSS custom properties; a name without '
+                . 'the -- prefix means the allowlist source is corrupt'
             );
         }
     }
@@ -176,7 +150,9 @@ final class ArcticJadePluginTest extends TestCase
             $this->assertStringNotContainsString('url(', $value, "Token {$token} must not contain url() references");
             // The host grammar, not a substring denylist: ThemeTokenValidator
             // fails the ENTIRE enable on any value outside these four narrow
-            // productions, so the palette must live inside them.
+            // productions, so the palette must live inside them. The mirror
+            // underneath is the CI fallback; the agreement test binds it to
+            // the real validator wherever the host is reachable.
             $this->assertTrue(
                 self::hostGrammarAccepts($value),
                 sprintf(
@@ -202,6 +178,65 @@ final class ArcticJadePluginTest extends TestCase
             $this->assertFalse(
                 self::hostGrammarAccepts($rejected),
                 sprintf('Grammar mirror must reject "%s" exactly as the host does', $rejected)
+            );
+        }
+    }
+
+    #[Test]
+    public function testGrammarMirrorAgreesWithTheHostValidatorWhereReachable(): void
+    {
+        // The value grammar still lives as a local mirror because the host
+        // validator is not self-contained (its parse/read paths reference
+        // server value classes), so a whole-file stub could not carry the
+        // family parity law. What the mirror must never do is drift SILENTLY:
+        // wherever the real ThemeTokenValidator is reachable — every estate
+        // run, and any server-context checkout — both verdicts are compared
+        // value by value, in both directions. On drift this reddens exactly
+        // like the table parity pin above.
+        $isSafeValue = $this->hostValidatorIsSafeValue();
+
+        if ($isSafeValue === null) {
+            $this->markTestSkipped(
+                'Host ThemeTokenValidator not reachable from this checkout (isolated CI); '
+                . 'the mirror and its known-escape teeth test remain in force here, and '
+                . 'estate runs execute this agreement leg every time.'
+            );
+        }
+
+        $acceptedForms = [
+            '#fff',
+            '#08070a',
+            '#ffffffff',
+            'rgb(255, 255, 255)',
+            'rgba(120, 190, 255, 0.95)',
+            'hsl(180, 50%, 45%)',
+            'hsla(180, 50%, 45%, 0.5)',
+            '0.05',
+            '.5',
+            '-0.2',
+            'transparent',
+            'currentColor',
+        ];
+
+        $probes = self::grammarRejections();
+        foreach ($this->tokensOfShippedTheme() as $value) {
+            if (is_string($value)) {
+                $probes[] = $value;
+            }
+        }
+        foreach ($acceptedForms as $accepted) {
+            $probes[] = $accepted;
+        }
+
+        foreach ($probes as $probe) {
+            $hostVerdict = $isSafeValue($probe);
+            $this->assertSame(
+                $hostVerdict,
+                self::hostGrammarAccepts($probe),
+                sprintf(
+                    'Grammar mirror and ThemeTokenValidator::isSafeValue() disagree on "%s"',
+                    $probe
+                )
             );
         }
     }
@@ -259,6 +294,123 @@ final class ArcticJadePluginTest extends TestCase
     }
 
     /**
+     * The host's token-name allowlist, resolved host-first (S-themes-18).
+     *
+     * Three doors, in order of authority — the same ladder
+     * `tests/bootstrap.php` runs for the contract stubs:
+     *
+     *  1. an autoloadable `Phlix\Theming\ThemeTokenAllowlist` — a suite run
+     *     inside a server checkout; the stub is parity-pinned against the
+     *     reflection file name, then the host class answers;
+     *  2. a `ThemeTokenAllowlist.php` reachable on disk — the estate-sibling
+     *     `phlix-server` clone or this plugin installed under a server's
+     *     `var/plugins/` tree. The host file is required directly (so the
+     *     NAMES are the host's own) and the dev-stub is comment-stripped
+     *     pinned against it — a stale stub fails loud here;
+     *  3. this repo's `dev-stubs/ThemeTokenAllowlist.php` — the isolated-CI
+     *     door. Honest only because door 2 executes it into shape on every
+     *     estate run, the same envelope the family's interface stubs accept.
+     *
+     * @return list<string>
+     */
+    private static function tokenAllowlist(): array
+    {
+        if (self::$tokenAllowlist !== null) {
+            return self::$tokenAllowlist;
+        }
+
+        $stubFile = dirname(__DIR__) . '/dev-stubs/ThemeTokenAllowlist.php';
+        $fqcn = 'Phlix\Theming\ThemeTokenAllowlist';
+
+        if (class_exists($fqcn)) {
+            $hostFile = (new \ReflectionClass($fqcn))->getFileName();
+            if (is_string($hostFile)) {
+                phlixThemeStubAssertParity($stubFile, $hostFile, $fqcn);
+            }
+            $provenance = 'autoloaded host class';
+        } else {
+            $diskFile = self::hostThemingFile('ThemeTokenAllowlist.php');
+
+            if ($diskFile !== null) {
+                require_once $diskFile;
+                phlixThemeStubAssertParity($stubFile, $diskFile, $fqcn);
+                $provenance = 'host source at ' . $diskFile;
+            } else {
+                require_once $stubFile;
+                $provenance = 'dev-stub (host not reachable from this checkout)';
+            }
+        }
+
+        $names = ThemeTokenAllowlist::all();
+
+        self::$tokenAllowlist = $names;
+        self::$tokenAllowlistProvenance = $provenance;
+
+        return $names;
+    }
+
+    /**
+     * A host Theming source file reachable from this checkout, or null.
+     * Same candidate shapes as the bootstrap's stub-parity ladder.
+     */
+    private static function hostThemingFile(string $name): ?string
+    {
+        $candidates = [
+            dirname(__DIR__, 2) . '/phlix-server/src/Theming/' . $name,
+            dirname(__DIR__, 4) . '/src/Theming/' . $name,
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The real `ThemeTokenValidator::isSafeValue()` as a string→bool
+     * callable, or null when the host is unreachable (isolated CI).
+     *
+     * Reflection on a class-string keeps this honest at analysis time: the
+     * validator is deliberately NOT stubbed (it is not self-contained, so a
+     * code-identical stub is impossible and a subset stub could not carry
+     * the family parity law), and phpstan must not be told it exists.
+     */
+    private function hostValidatorIsSafeValue(): ?callable
+    {
+        $fqcn = 'Phlix\Theming\ThemeTokenValidator';
+
+        if (!class_exists($fqcn)) {
+            $hostFile = self::hostThemingFile('ThemeTokenValidator.php');
+
+            if ($hostFile === null) {
+                return null;
+            }
+
+            // The host file's imports (InvalidThemeDefinition, TokenTheme)
+            // resolve lazily — including it to reach the self-contained
+            // isSafeValue() is runtime-safe without the rest of the server.
+            require_once $hostFile;
+        }
+
+        $method = new \ReflectionMethod($fqcn, 'isSafeValue');
+
+        return static function (string $value) use ($method): bool {
+            $verdict = $method->invoke(null, $value);
+
+            if (!is_bool($verdict)) {
+                throw new \RuntimeException(
+                    'ThemeTokenValidator::isSafeValue() returned a non-boolean verdict'
+                );
+            }
+
+            return $verdict;
+        };
+    }
+
+    /**
      * Value forms the host grammar refuses — each one green under the old
      * substring-only test, each one a hard enable-failure in production.
      *
@@ -302,7 +454,9 @@ final class ArcticJadePluginTest extends TestCase
      * trailing newline), same literal-space-only interior whitespace, same
      * 128-char cap, same lowercased keyword set. Kept as a local copy because
      * the validator lives in the server package, not in this plugin's
-     * autoload graph; the negative test above pins the mirror's shape.
+     * autoload graph; the negative teeth test pins its shape and the
+     * agreement test pins it to the host wherever the host is reachable
+     * (S-themes-18 — the old silent-drift window is closed).
      */
     private static function hostGrammarAccepts(string $value): bool
     {
