@@ -238,7 +238,8 @@ final class ArcticJadePluginTest extends TestCase
         // mirror now refuses). The rest sit just outside each accepted window
         // (1- and 2-argument colour functions, 2/5/7-digit hex), catching a
         // loosened argument quantifier or a widened hex alternative.
-        foreach ([
+        foreach (
+            [
             str_repeat('0', self::MAX_VALUE_LENGTH),
             str_repeat('0', self::MAX_VALUE_LENGTH - 1),
             'rgb(1,2)',
@@ -246,7 +247,8 @@ final class ArcticJadePluginTest extends TestCase
             '#ff',
             '#fffff',
             '#fffffff',
-        ] as $boundaryProbe) {
+            ] as $boundaryProbe
+        ) {
             $probes[] = $boundaryProbe;
         }
 
