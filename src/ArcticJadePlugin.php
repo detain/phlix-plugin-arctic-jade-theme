@@ -124,7 +124,17 @@ final class ArcticJadePlugin implements LifecycleInterface, ThemeSourceInterface
                     '--text' => '#e5f4f1',
                     '--text-muted' => '#7eb8b3',
                     '--text-subtle' => '#679a95',
-                    '--text-faint' => '#2a4543',
+                    // Faint ink is AA-bound (>= 4.5:1) on every ground the ui
+                    // paints it onto: hint/divider copy on --bg/--surface
+                    // (phlix-ui LoginForm, SignupForm) and ::placeholder ink
+                    // on --surface-2 plus the modal input ground (--surface
+                    // composited at 80 percent over --surface-2). The old
+                    // #2a4543 sat near 2:1 as a decorative tier carried over
+                    // from the midnight base; #6a8b85 clears AA on all four
+                    // painted grounds while staying strictly below
+                    // --text-subtle (ramp order on --surface-3 still holds).
+                    // Pinned in tests/TokenContrastTest.php [S-themes-01].
+                    '--text-faint' => '#6a8b85',
                     '--text-on-accent' => '#001f1a',
 
                     // Borders.
