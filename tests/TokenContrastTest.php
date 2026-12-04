@@ -33,11 +33,16 @@ use RuntimeException;
  *  - `--text-faint` is the dimmest hint/placeholder tier; it is AA-bound and
  *    asserted against the full graded+composited ground set, and it must stay
  *    strictly dimmer than `--text-subtle` or the tiers collapse into one.
- *    Where THIS palette's faint ink does not clear AA raw on an elevation the
- *    ui never paints it on, the pair is listed in STATED_NOT_PINNED below —
- *    and its measured sub-floor ratio is pinned as an exclusion, so a future
- *    value lift that makes it pass REDDENS the exclusion test and forces the
- *    carve-out to be retired instead of silently kept.
+ *    Where this palette's faint ink does not clear AA raw on a ground in the
+ *    set, the pair is listed in STATED_NOT_PINNED below. The listing is never
+ *    a claim that nothing renders it: a row is either a ground the ui does
+ *    not paint that ink on, or the PAINTED command-palette placeholder pair
+ *    (--text-faint on --surface-2, rendered by phlix-ui
+ *    src/components/CommandPalette.vue) carried knowingly sub-AA at an
+ *    owner-frozen value pending the owner-side token lift. Either class pins
+ *    its measured sub-floor ratio as an exclusion, so a future value lift
+ *    that makes it pass REDDENS the exclusion test and forces the carve-out
+ *    to be retired instead of silently kept.
  *  - The body ramp (`--text`, `--text-muted`) and the accent ramp used as
  *    foreground (`--accent`, `--accent-hover`, `--accent-active`) hold AA on
  *    every shipped ground — every ink the theme itself ships, asserted as
@@ -87,7 +92,13 @@ final class TokenContrastTest extends TestCase
     /**
      * theme id => ground => ink => measured ratio. Every pair here is a
      * documented, pinned, DELIBERATE gap: the ink does not clear AA raw on
-     * that ground at the shipped values, the ui never paints that pair, and
+     * that ground at the shipped values. These rows are NOT all unreachable
+     * pairs: the command-palette placeholder ink (--text-faint on
+     * --surface-2) IS painted today by phlix-ui
+     * src/components/CommandPalette.vue and is carried here KNOWINGLY
+     * SUB-AA at an owner-frozen value — debt pending the owner-side token
+     * lift, marked inline where a palette ships it. The remaining rows are
+     * grounds the ui does not paint that ink on.
      * testStatedNotPinnedExclusionsRemainBelowTheFloor reddens the moment
      * the arithmetic changes so the carve-out must be re-decided.
      *
@@ -159,8 +170,9 @@ final class TokenContrastTest extends TestCase
     public function testTextFaintMeetsAaOnEveryGradedAndCompositedGround(): void
     {
         // The unified faint law [S-themes-08]: hint/placeholder ink is
-        // AA-bound against the full graded+composited ground set; the
-        // stated-not-pinned table carries only pairs the ui never paints.
+        // AA-bound against the full graded+composited ground set; skipped
+        // rows sit in STATED_NOT_PINNED — never-painted grounds, or the
+        // painted placeholder pair held knowingly sub-AA at frozen values.
         foreach ($this->themeTokens() as $id => $tokens) {
             $ink = $tokens['--text-faint'];
             foreach ($this->grounds($tokens) as $name => $ground) {
