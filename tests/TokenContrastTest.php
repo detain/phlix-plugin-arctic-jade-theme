@@ -52,6 +52,21 @@ use RuntimeException;
  *    Composited on every ground it is painted on, it must reach the 3:1 WCAG
  *    1.4.11 non-text minimum against its own ground; the full adjacency matrix below binds it against every adjacent ground.
  *
+ * Boundary roles carry their own law [S-themes-22]. WCAG 1.4.11 asks 3:1
+ * for UI-component boundaries, but phlix-ui src/tokens/contrast.test.ts
+ * designates `--border*` decorative and grades no boundary ratio — this
+ * twin carries the duty. Every sub-3:1 pair of `--border` /
+ * `--border-strong` against the seven grounds is pinned MEASURED in
+ * BOUNDARY_DEBT below: the hairline posture is stated debt, tripwired to
+ * 0.02 like the text carve-outs above, so an owner-ruled value lift that
+ * clears 3:1 REDDENS the debt law and retires the row into positive law
+ * instead of letting the carve-out outlive its reason. Boundary pairs that
+ * do clear 3:1 (a high-contrast variant's tiers, where the palette ships
+ * one) bind as positive law through the same test. `--border-subtle` is
+ * inner-separator decoration: excluded from the ratio law, pinned by the
+ * luminance-ramp law (subtle < border < strong) so the tiers never
+ * collapse into one another.
+ *
  * The seven grounds are the raw elevation stack (--bg, --surface,
  * --surface-2, --surface-3), the two glass layers composited source-over the
  * page background (a raw token hex is not what the eye sees — the browser
@@ -112,6 +127,34 @@ final class TokenContrastTest extends TestCase
 
     /** Inks swept against every ground by the body-ink law. */
     private const BODY_AND_ACCENT_INKS = ['--text', '--text-muted', '--accent', '--accent-hover', '--accent-active'];
+
+    /**
+     * Boundary roles swept against every ground by the boundary law.
+     */
+    private const BOUNDARY_ROLES = ['--border', '--border-strong'];
+
+    /**
+     * theme id => ground => boundary role => measured ratio. Every pair
+     * here is the shipped hairline posture: a deliberate, documented gap
+     * below the WCAG 1.4.11 non-text floor, pending the owner ruling on a
+     * `--border-strong` lift [S-themes-22]. Rows are measured from the
+     * shipped hexes and tripwired; a lift that clears 3:1 reddens the
+     * boundary law and forces each row's retirement into positive law.
+     *
+     * @var array<string, array<string, array<string, float>>>
+     */
+    private const BOUNDARY_DEBT = [
+        'arctic-jade' => [
+            '--bg' => ['--border' => 1.36, '--border-strong' => 1.60],
+            '--surface' => ['--border' => 1.28, '--border-strong' => 1.49],
+            '--surface-2' => ['--border' => 1.16, '--border-strong' => 1.35],
+            '--surface-3' => ['--border' => 1.02, '--border-strong' => 1.20],
+            '--surface-glass on --bg' => ['--border' => 1.32, '--border-strong' => 1.54],
+            '--surface-glass-strong on --bg' => ['--border' => 1.36, '--border-strong' => 1.60],
+            'input fill on --bg' => ['--border' => 1.30, '--border-strong' => 1.52],
+        ],
+    ];
+
 
     #[Test]
     public function testTheShippedTokenCountsAreExactlyWhatThePayloadShips(): void
@@ -328,6 +371,90 @@ final class TokenContrastTest extends TestCase
                     );
                 }
             }
+        }
+    }
+
+    #[Test]
+    public function testBorderRolesMeetNonTextContrastUnlessStatedAsHairlineDebt(): void
+    {
+        // Boundary law [S-themes-22]: the 3:1 non-text floor either holds
+        // or the pair is pinned as stated hairline debt. Both branches
+        // assert, so the law cannot go vacuous if a palette re-ramps.
+        foreach ($this->themeTokens() as $id => $tokens) {
+            foreach ($this->grounds($tokens) as $name => $ground) {
+                foreach (self::BOUNDARY_ROLES as $role) {
+                    $ratio = $this->contrastRatio($tokens[$role], $ground);
+                    $documented = self::BOUNDARY_DEBT[$id][$name][$role] ?? null;
+                    if ($documented !== null) {
+                        $this->assertLessThan(
+                            self::NON_TEXT_RATIO,
+                            $ratio,
+                            sprintf(
+                                'Theme %s: the stated hairline debt %s on %s now measures'
+                                . ' %.2f:1 — it clears the 3:1 non-text floor, so delete the'
+                                . ' BOUNDARY_DEBT row and let the positive law bind',
+                                $id,
+                                $role,
+                                $name,
+                                $ratio
+                            )
+                        );
+                        $this->assertEqualsWithDelta(
+                            $documented,
+                            $ratio,
+                            0.02,
+                            sprintf('Theme %s: the documented hairline ratio for %s on %s drifted from %.2f', $id, $role, $name, $documented)
+                        );
+
+                        continue;
+                    }
+
+                    $this->assertGreaterThanOrEqual(
+                        self::NON_TEXT_RATIO,
+                        $ratio,
+                        sprintf('Theme %s: %s %s on %s (%s) is %.2f:1 — below the 3:1 non-text floor and not stated as debt', $id, $role, $tokens[$role], $name, $ground, $ratio)
+                    );
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function testTheBorderTiersFormAStrictLuminanceRamp(): void
+    {
+        // Tier-collapse guard: a re-ramp that dims --border-strong below
+        // --border, or --border below --border-subtle, silences the
+        // emphasis scale, so the ORDER is law even while the ratios are
+        // stated debt [S-themes-22].
+        foreach ($this->themeTokens() as $id => $tokens) {
+            $subtle = $this->relativeLuminance($this->parseHex($tokens['--border-subtle']));
+            $border = $this->relativeLuminance($this->parseHex($tokens['--border']));
+            $strong = $this->relativeLuminance($this->parseHex($tokens['--border-strong']));
+            $this->assertLessThan(
+                $border,
+                $subtle,
+                sprintf('Theme %s: --border-subtle %s is not dimmer than --border %s', $id, $tokens['--border-subtle'], $tokens['--border'])
+            );
+            $this->assertLessThan(
+                $strong,
+                $border,
+                sprintf('Theme %s: --border %s is not dimmer than --border-strong %s', $id, $tokens['--border'], $tokens['--border-strong'])
+            );
+        }
+    }
+
+    #[Test]
+    public function testColorBorderMirrorsTheBorderRole(): void
+    {
+        // The legacy --color-border alias must keep carrying the live
+        // hairline hex, so any host still reading the old name gets the
+        // exact value the boundary law grades [S-themes-22].
+        foreach ($this->themeTokens() as $id => $tokens) {
+            $this->assertSame(
+                $tokens['--border'],
+                $tokens['--color-border'],
+                sprintf('Theme %s: --color-border %s no longer mirrors --border %s', $id, $tokens['--color-border'], $tokens['--border'])
+            );
         }
     }
 
