@@ -124,16 +124,25 @@ final class ArcticJadePlugin implements LifecycleInterface, ThemeSourceInterface
                     '--text' => '#e5f4f1',
                     '--text-muted' => '#7eb8b3',
                     '--text-subtle' => '#679a95',
-                    // Faint ink is AA-bound (>= 4.5:1) on every ground the ui
-                    // paints it onto: hint/divider copy on --bg/--surface
-                    // (phlix-ui LoginForm, SignupForm) and ::placeholder ink
-                    // on --surface-2 plus the modal input ground (--surface
-                    // composited at 80 percent over --surface-2). The old
-                    // #2a4543 sat near 2:1 as a decorative tier carried over
-                    // from the midnight base; #6a8b85 clears AA on all four
-                    // painted grounds while staying strictly below
-                    // --text-subtle (ramp order on --surface-3 still holds).
-                    // Pinned in tests/TokenContrastTest.php [S-themes-01].
+                    // Faint ink is AA-bound (>= 4.5:1) on the grounds the
+                    // ui paints it onto today: ::placeholder ink on the
+                    // --surface-2 command-palette panel (phlix-ui
+                    // CommandPalette.vue .phlix-cmdk__input::placeholder)
+                    // and empty-state ink on --bg (IndexRail.vue
+                    // .index-rail__btn.is-empty). The --surface, opaque
+                    // --surface-2 and modal-input grounds (--surface at
+                    // 80 percent over --surface-2) are DEFENSIVE pins:
+                    // the ui's hint rows there read --text-subtle today
+                    // and ui tokens/contrast.test.ts still declares
+                    // --text-faint WCAG-exempt, so these pins hold the
+                    // floor for the moment that law-sync lands. The old
+                    // #2a4543 sat at 1.93 on --bg as a decorative tier
+                    // carried over from the midnight base; #6a8b85
+                    // clears every asserted ground (5.36 bg / 5.02
+                    // surface / 4.55 surface-2 / 4.94 modal composite)
+                    // while staying strictly below --text-subtle (ramp
+                    // order on --surface-3 still holds). Pinned in
+                    // tests/TokenContrastTest.php [S-themes-01 fix1].
                     '--text-faint' => '#6a8b85',
                     '--text-on-accent' => '#001f1a',
 
